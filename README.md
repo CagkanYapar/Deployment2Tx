@@ -98,6 +98,10 @@ Deployment2Tx/
 │   ├── sensitivity.py             # sensitivity to location errors (Table 4, Fig. 3)
 │   ├── objective_difficulty.py    # Table 14
 │   └── sensitivity_fixed_core.py, sensitivity_joint_core.py, radionet_batched.py
+├── timing/
+│   ├── run_timing.py              # time per map of every method (Table 15)
+│   ├── requests.py                # the timed placement requests
+│   └── protocol.py                # maps, repetitions, order, synchronization, precision
 ├── tests/
 │   ├── make_mock_release.py       # small synthetic dataset
 │   └── run_smoke.sh               # runs every script on it (CPU)
@@ -282,6 +286,51 @@ python -m analysis.objective_difficulty --means means.csv \
     --sensitivity results/sens_fixed/fixed_summary.json results/sens_joint/joint_summary.json
 ```
 
+### Timing
+
+```bash
+# time per map of every method under the paper's protocol (Table 15), on one GPU
+python -m timing.run_timing --data_root $R --buildings_dir $B --models timing_models.json --out results/timing
+python -m timing.run_timing --report --out results/timing
+```
+
+`timing_models.json` lists the checkpoints by method and objective. A method without an entry is skipped; the grid
+and random searches need none. For example (one objective per method; the paper timed all of them):
+
+```json
+{"heatmap":         {"SINR-Sum": "runs/fixed_heatmap_SINR-Sum/best_metric_model.pth"},
+ "scoremap":        {"SINR-Sum": "runs/fixed_scoremap_SINR-Sum/best_metric_model.pth"},
+ "fixed_diffusion": {"SINR-Sum": "runs/fixed_diffusion_e800_SINR-Sum/best_metric_model.pth"},
+ "twinfield_l2":    {"SINR-Sum": "runs/twinfield_L2_SINR-Sum/best_metric_model.pth"},
+ "twinfield_s2":    {"SINR-Sum": "runs/twinfield_S2_SINR-Sum/best_metric_model.pth"},
+ "sumfield":        {"SINR-Sum": "runs/sumfield_SINR-Sum/best_select_model.pth"},
+ "objfield":        {"SINR-Sum": "runs/objfield_SINR-Sum/best_select_model.pth"},
+ "twindiff_x0":     {"SINR-Sum": "runs/twindiff_x0_SINR-Sum/best_metric.pt"},
+ "valuefield":      {"value_run": "runs/value",
+                     "partners": ["runs/partner88/checkpoint_epoch200.pth",
+                                  "runs/fixed_scoremap_SINR-Cov0/best_metric_model.pth",
+                                  "runs/fixed_scoremap_SINR-Sum/best_metric_model.pth",
+                                  "runs/fixed_scoremap_SINR-Cap/best_metric_model.pth"]}}
+```
+
+The protocol is that of the paper (`timing/protocol.py`): maps 34584, 5808 and 9569; for every configuration
+(method, objective, budget) and map one untimed warm-up and three timed requests, in a seeded random order;
+garbage collection and an empty CUDA cache before each request; a GPU-synchronized timer; the median per map and
+the mean of the three medians; FP32 without TF32 and four CPU threads. A request starts from the decoded city map in
+CPU memory (Fixed-1Tx: also the Tx1 site and its FP32 radio map, computed once per map before timing) and ends with
+the coordinates on the CPU. It contains every SAIPP-Net call the method needs to choose its placement: the
+shortlist of the score map, the best of N samples, the ValueField pipeline and the searches (`timing/requests.py`
+describes each request). The budgets are those of Table 15; `--budgets METHOD=LIST` changes them, for example
+`--budgets scoremap=1,10 twindiff_x0=1,10`. Each method writes `timing_<method>.json` with the time, placement and
+SAIPP-Net batch sizes of every request.
+
+The requests return the placements of the evaluation scripts; where candidates are ranked with fresh SAIPP-Net radio
+maps, a near-tie can rarely resolve differently. The paper's times were measured with request code that called the
+dataset generator's modules (the SAIPP-Net calls, and the Fixed-1Tx scoring on the CPU) and compiled scoring kernels
+for the Joint-2Tx grid search; the requests here use the modules of this repository, so their times can differ from
+the paper's. The exhaustive search, the baseline of the speedups, is part of the dataset generator and is not
+included.
+
 Scripts that take `--chunk`/`--num_chunks`, `--shard`/`--num_shards` or `--city_start`/`--city_end` split the
 6,000 test maps into independent jobs; their report mode merges the parts. Each script prints its table rows and
 writes the per-map results (`.npz`, `.csv`) and a summary (`.json`).
@@ -303,6 +352,7 @@ writes the per-map results (`.npz`, `.csv`) and a summary (`.json`).
 | Section 6.3 (HDBSCAN settings) | `evaluation/select_hdbscan.py` | rule fixed before the search |
 | Greedy placement (Sections 1, 4.4, 6.6, 9) | `baselines/greedy.py` | from the value maps |
 | Table 14 (objective difficulty) | `analysis/objective_difficulty.py` | from the means of the other tables and the 1-px loss of `analysis/sensitivity.py` |
+| Table 15 (time per map) | `timing/run_timing.py` | maps 34584, 5808, 9569; the exhaustive-search rows (and Table 16) come from the dataset generator, which is not included |
 
 ## Architectures
 

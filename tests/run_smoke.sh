@@ -1,5 +1,6 @@
 #!/bin/bash
-# Smoke test of every training, evaluation and baseline script on a small synthetic release (CPU, about 40 min).
+# Smoke test of every training, evaluation, baseline, analysis and timing script on a small synthetic release
+# (CPU, about 50 min).
 # It checks that the code paths run end to end; the numbers mean nothing (random data, random SAIPP-Net weights).
 #
 #   bash tests/run_smoke.sh [WORK_DIR]        (default: /tmp/deployment2tx_smoke; run from the repository root)
@@ -77,4 +78,21 @@ run python -m analysis.sensitivity --setting fixed --report --out "$E/sens_fixed
 run python -m analysis.sensitivity --setting joint $D --radionet_path $S --device cpu --batch_size 8 --max_maps 1 \
     --out "$E/sens_joint"
 run python -m analysis.sensitivity --setting joint --report --out "$E/sens_joint"
+# timing (one map, one repetition, small budgets)
+cat > "$W/timing_models.json" <<EOF
+{"heatmap": {"SNR-Cov": "$W/fixed_hm/best_coord_model.pth"},
+ "scoremap": {"SINR-Sum": "$W/fixed_sm/best_metric_model.pth"},
+ "fixed_diffusion": {"SINR-Cap": "$W/fixed_diff/best_metric_model.pth"},
+ "twinfield_l2": {"SNR-Cov": "$W/twinfield/best_coord_model.pth"},
+ "objfield": {"SINR-Sum": "$W/objfield/best_select_model.pth"},
+ "twindiff_x0": {"SINR-Sum": "$W/twindiff/best_metric.pt"},
+ "valuefield": {"value_run": "$W/value",
+                "partners": ["$W/partner88/checkpoint_epoch1.pth", "$W/fixed_sm/best_metric_model.pth",
+                             "$W/fixed_sm/best_metric_model.pth", "$W/fixed_sm/best_metric_model.pth"]}}
+EOF
+run python -m timing.run_timing $D --radionet_path $S --models "$W/timing_models.json" \
+    --objectives SNR-Cov SINR-Sum SINR-Cap --maps 3 --reps 1 --diffusion_steps 2 --inference_steps 2 \
+    --budgets scoremap=1,5 fixed_diffusion=1,3 grid_fixed=31 random_fixed=1,5 twindiff_x0=1,3 \
+    valuefield=single:1:1,four-head:3:5 grid_joint=31 random_joint=pairs1,pairs3,sites3 --out "$E/timing"
+run python -m timing.run_timing --report --out "$E/timing"
 echo "all smoke tests passed ($W)"

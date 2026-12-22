@@ -93,6 +93,11 @@ Deployment2Tx/
 │   ├── grid_fixed.py              # Fixed-1Tx grid and random search (Tables 7 and 9)
 │   ├── grid_joint.py              # Joint-2Tx grid and random search (Tables 10 and 13)
 │   └── greedy.py                  # greedy two-transmitter placement
+├── analysis/
+│   ├── gt_cross.py                # reference cross tables (Tables 2 and 3)
+│   ├── sensitivity.py             # sensitivity to location errors (Table 4, Fig. 3)
+│   ├── objective_difficulty.py    # Table 14
+│   └── sensitivity_fixed_core.py, sensitivity_joint_core.py, radionet_batched.py
 ├── tests/
 │   ├── make_mock_release.py       # small synthetic dataset
 │   └── run_smoke.sh               # runs every script on it (CPU)
@@ -260,6 +265,23 @@ python -m baselines.grid_joint --report --out results/grid_joint
 python -m baselines.greedy --data_root $R --buildings_dir $B --out results/greedy
 ```
 
+### Analyses
+
+```bash
+# reference cross tables (Tables 2 and 3)
+python -m analysis.gt_cross --setting joint --data_root $R --buildings_dir $B --out results/gt_cross_joint
+python -m analysis.gt_cross --setting fixed --data_root $R --buildings_dir $B --out results/gt_cross_fixed
+
+# sensitivity to transmitter-location errors (Table 4, Fig. 3); fixed: CPU, joint: GPU, in shards
+python -m analysis.sensitivity --setting joint --data_root $R --buildings_dir $B --shard 0 --num_shards 8 \
+    --out results/sens_joint
+python -m analysis.sensitivity --setting joint --report --out results/sens_joint
+
+# share of the gap to the optimum that each method closes (Table 14), from a CSV of the methods' means
+python -m analysis.objective_difficulty --means means.csv \
+    --sensitivity results/sens_fixed/fixed_summary.json results/sens_joint/joint_summary.json
+```
+
 Scripts that take `--chunk`/`--num_chunks`, `--shard`/`--num_shards` or `--city_start`/`--city_end` split the
 6,000 test maps into independent jobs; their report mode merges the parts. Each script prints its table rows and
 writes the per-map results (`.npz`, `.csv`) and a summary (`.json`).
@@ -268,6 +290,8 @@ writes the per-map results (`.npz`, `.csv`) and a summary (`.json`).
 
 | Paper | Script | Notes |
 |---|---|---|
+| Tables 2 and 3 (reference cross tables) | `analysis/gt_cross.py` | Joint-2Tx: SAIPP-Net fields clipped to [0, 1]; Fixed-1Tx: stored score maps |
+| Table 4, Fig. 3 (sensitivity) | `analysis/sensitivity.py` | r = 1, 2, 3, 5, 10, 15, 20; common cohort |
 | Table 6 (training settings) | `training/*.py` | defaults of the scripts; see Training |
 | Table 7 (Fixed-1Tx heatmap and score map) | `evaluation/eval_fixed_discriminative.py` | `--target_type tx2_PL` (heatmap), `scoremap` (K = 1, 5, 10, 50, 200); search rows: `baselines/grid_fixed.py` |
 | Table 8 (Fixed-1Tx diffusion) | `evaluation/eval_fixed_diffusion.py` | N = 1, 5, 10, 20, 50, 100 |
@@ -278,6 +302,7 @@ writes the per-map results (`.npz`, `.csv`) and a summary (`.json`).
 | Table 13 (Joint-2Tx grid search) | `baselines/grid_joint.py` | strides 5 to 31 |
 | Section 6.3 (HDBSCAN settings) | `evaluation/select_hdbscan.py` | rule fixed before the search |
 | Greedy placement (Sections 1, 4.4, 6.6, 9) | `baselines/greedy.py` | from the value maps |
+| Table 14 (objective difficulty) | `analysis/objective_difficulty.py` | from the means of the other tables and the 1-px loss of `analysis/sensitivity.py` |
 
 ## Architectures
 

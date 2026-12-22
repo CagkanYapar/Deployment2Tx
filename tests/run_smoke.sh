@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test of every training, evaluation and baseline script on a small synthetic release (CPU, about 20 min).
+# Smoke test of every training, evaluation and baseline script on a small synthetic release (CPU, about 40 min).
 # It checks that the code paths run end to end; the numbers mean nothing (random data, random SAIPP-Net weights).
 #
 #   bash tests/run_smoke.sh [WORK_DIR]        (default: /tmp/deployment2tx_smoke; run from the repository root)
@@ -68,4 +68,13 @@ run python -m baselines.grid_joint $D --radionet_path $S --strides 15,31 --budge
     --out "$E/grid_joint"
 run python -m baselines.grid_joint --report --out "$E/grid_joint"
 run python -m baselines.greedy $D --out "$E/greedy"
+
+# analyses
+run python -m analysis.gt_cross --setting fixed $D --out "$E/gt_cross_fixed"
+run python -m analysis.gt_cross --setting joint $D --radionet_path $S --out "$E/gt_cross_joint"
+run python -m analysis.sensitivity --setting fixed $D --out "$E/sens_fixed"
+run python -m analysis.sensitivity --setting fixed --report --out "$E/sens_fixed"
+run python -m analysis.sensitivity --setting joint $D --radionet_path $S --device cpu --batch_size 8 --max_maps 1 \
+    --out "$E/sens_joint"
+run python -m analysis.sensitivity --setting joint --report --out "$E/sens_joint"
 echo "all smoke tests passed ($W)"

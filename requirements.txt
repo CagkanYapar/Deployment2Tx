@@ -1,0 +1,5 @@
+torch>=1.13
+torchvision
+numpy
+Pillow
+scikit-learn>=1.3
